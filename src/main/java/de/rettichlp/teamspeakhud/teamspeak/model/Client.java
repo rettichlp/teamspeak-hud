@@ -88,11 +88,18 @@ public class Client {
     }
 
     /**
+     * Whether this member has joined or left the channel recently enough to still be highlighted in the HUD.
+     */
+    public boolean hasTransitionHighlight() {
+        return hasJoinHighlight() || hasLeavingHighlight();
+    }
+
+    /**
      * Whether this member is currently doing something worth showing in the HUD, i.e. is talking or has recently joined or left the
      * channel.
      */
     public boolean hasActiveAction() {
-        return this.talking || hasJoinHighlight() || hasLeavingHighlight();
+        return this.talking || hasTransitionHighlight();
     }
 
     /**

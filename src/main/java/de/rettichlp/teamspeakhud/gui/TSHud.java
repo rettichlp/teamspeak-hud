@@ -13,6 +13,8 @@ import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.NonNull;
 
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
 
 import static de.rettichlp.teamspeakhud.TeamSpeakHud.MOD_ID;
 import static de.rettichlp.teamspeakhud.TeamSpeakHud.configuration;
@@ -34,6 +36,8 @@ import static de.rettichlp.teamspeakhud.gui.Icon.PLAYER_ON;
 import static java.awt.Color.GRAY;
 import static java.awt.Color.WHITE;
 import static java.lang.Math.max;
+import static java.util.stream.Collectors.partitioningBy;
+import static java.util.stream.Stream.concat;
 import static net.minecraft.ChatFormatting.ITALIC;
 import static net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED;
 import static net.minecraft.network.chat.Component.literal;
@@ -66,11 +70,23 @@ public class TSHud implements HudElement {
         // cap how many rows are drawn
         int maxDisplayed = max(0, configuration.getMaxDisplayedMembers());
         boolean showInactiveMembers = maxDisplayed != 0;
-        List<Client> visibleClients = allTeamSpeakUsers.stream()
+
+        // members who just joined or left are shown regardless of the filters and take precedence over everyone else within the cap
+        Map<Boolean, List<Client>> clientsByTransition = allTeamSpeakUsers.stream()
+                .collect(partitioningBy(Client::hasTransitionHighlight));
+
+        Stream<Client> remainingClients = clientsByTransition.get(false).stream()
                 .filter(client -> !configuration.isHideMembersWithDisabledOutputDevice() || client.hasEnabledOutputDevice())
                 .filter(client -> !configuration.isHideMembersWithDisabledInputDevice() || client.hasEnabledInputDevice())
-                .filter(client -> showInactiveMembers || client.hasActiveAction())
-                .limit(maxDisplayed)
+                .filter(client -> showInactiveMembers || client.hasActiveAction());
+
+        List<Client> selectedClients = concat(clientsByTransition.get(true).stream(), remainingClients)
+                .limit(showInactiveMembers ? maxDisplayed : Long.MAX_VALUE)
+                .toList();
+
+        // keep the channel's order instead of listing the members who just joined or left first
+        List<Client> visibleClients = allTeamSpeakUsers.stream()
+                .filter(selectedClients::contains)
                 .toList();
 
         // all hidden members aren't drawn individually but still end up in the "+N more" row
