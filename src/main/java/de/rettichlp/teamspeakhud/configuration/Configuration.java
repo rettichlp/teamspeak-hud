@@ -50,18 +50,21 @@ public class Configuration {
 
     /**
      * Caps how many channel members the HUD list shows at once, so a busy channel doesn't cover half the screen. Any members beyond
-     * this are collapsed into a single "+N more" row instead of being drawn individually. {@code 0} means only members with an active
-     * action (talking, recently joined or left) are shown.
+     * this are collapsed into a single "+N more" row instead of being drawn individually. {@code 0} means only members who are talking
+     * are shown, without any cap, in addition to those who have recently joined or left. Above {@code 0}, recently joined or left
+     * members take precedence over others, but never exceed the cap.
      */
     private int maxDisplayedMembers = 15;
 
     /**
-     * Whether members with a disabled output device are left out of the HUD list and only counted in the "+N more" row.
+     * Whether members with a disabled output device are left out of the HUD list and only counted in the "+N more" row, unless they
+     * have recently joined or left.
      */
     private boolean hideMembersWithDisabledOutputDevice = true;
 
     /**
-     * Whether members with a disabled input device are left out of the HUD list and only counted in the "+N more" row.
+     * Whether members with a disabled input device are left out of the HUD list and only counted in the "+N more" row, unless they
+     * have recently joined or left.
      */
     private boolean hideMembersWithDisabledInputDevice = false;
 
