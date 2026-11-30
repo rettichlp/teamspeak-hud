@@ -35,6 +35,7 @@ import static de.rettichlp.teamspeakhud.gui.Icon.PLAYER_OFF;
 import static de.rettichlp.teamspeakhud.gui.Icon.PLAYER_ON;
 import static java.awt.Color.GRAY;
 import static java.awt.Color.WHITE;
+import static java.lang.Long.MAX_VALUE;
 import static java.lang.Math.max;
 import static java.util.stream.Collectors.partitioningBy;
 import static java.util.stream.Stream.concat;
@@ -81,7 +82,7 @@ public class TSHud implements HudElement {
                 .filter(client -> showInactiveMembers || client.hasActiveAction());
 
         List<Client> selectedClients = concat(clientsByTransition.get(true).stream(), remainingClients)
-                .limit(showInactiveMembers ? maxDisplayed : Long.MAX_VALUE)
+                .limit(showInactiveMembers ? maxDisplayed : MAX_VALUE)
                 .toList();
 
         // keep the channel's order instead of listing the members who just joined or left first
