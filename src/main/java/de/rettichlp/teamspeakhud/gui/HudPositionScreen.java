@@ -16,10 +16,19 @@ import org.jspecify.annotations.Nullable;
 import static com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT;
 import static de.rettichlp.teamspeakhud.TeamSpeakHud.configuration;
 import static de.rettichlp.teamspeakhud.TeamSpeakHud.teamSpeakClient;
+import static de.rettichlp.teamspeakhud.gui.HudPlacement.DEFAULT_HUD_PLACEMENT;
+import static de.rettichlp.teamspeakhud.gui.HudPlacement.ofHudBoundsOnScreen;
 import static de.rettichlp.teamspeakhud.gui.TSHud.MAX_HUD_SCALE_PERCENT;
 import static de.rettichlp.teamspeakhud.gui.TSHud.MIN_HUD_SCALE_PERCENT;
+import static java.awt.Color.WHITE;
+import static java.awt.Color.YELLOW;
+import static java.lang.Math.abs;
 import static java.lang.Math.clamp;
+import static java.lang.Math.max;
+import static java.lang.Math.min;
 import static java.lang.Math.round;
+import static java.util.Arrays.stream;
+import static java.util.Comparator.comparingDouble;
 import static net.minecraft.client.gui.layouts.LinearLayout.horizontal;
 import static net.minecraft.client.gui.layouts.LinearLayout.vertical;
 import static net.minecraft.network.chat.CommonComponents.EMPTY;
@@ -33,12 +42,12 @@ public class HudPositionScreen extends Screen {
     private static final int WIDGET_SPACING = 8;
     private static final int SLIDER_HEIGHT = 20;
     private static final int SCALE_STEP_PERCENT = 10;
+    private static final int EDGE_CLICK_TOLERANCE = 3;
 
     private final Screen parent;
     private final TSHud hud = new TSHud(teamSpeakClient);
 
-    private @Nullable Double positionX = configuration.getHudPositionX();
-    private @Nullable Double positionY = configuration.getHudPositionY();
+    private HudPlacement placement = new HudPlacement(configuration.getHudPositionX(), configuration.getHudPositionY(), configuration.isHudAnchoredLeft(), configuration.isHudAnchoredTop());
     private int scalePercent = clamp(configuration.getHudScalePercent(), MIN_HUD_SCALE_PERCENT, MAX_HUD_SCALE_PERCENT);
 
     private ScreenRectangle hudBounds;
@@ -67,6 +76,7 @@ public class HudPositionScreen extends Screen {
         LinearLayout layout = vertical().spacing(WIDGET_SPACING);
         layout.defaultCellSetting().alignHorizontallyCenter();
         layout.addChild(new StringWidget(this.title, this.font));
+        layout.addChild(new StringWidget(translatable("tsh.hud_position.edge_hint"), this.font));
         // as wide as the row of buttons below it
         layout.addChild(createScaleSlider(BUTTON_WIDTH * 3 + BUTTON_SPACING * 2));
         layout.addChild(buttonLayout);
@@ -85,7 +95,17 @@ public class HudPositionScreen extends Screen {
         previewChannel.getClients().add(new Client(2, "Bob", false, false, false, false, false, false, false, false, 0L, 0L));
         previewChannel.getClients().add(new Client(3, "Charlie", true, false, false, false, false, false, false, true, 0L, 0L));
 
-        this.hudBounds = this.hud.extractHud(graphics, previewChannel, this.positionX, this.positionY, this.scalePercent);
+        this.hudBounds = this.hud.extractHud(graphics, previewChannel, this.placement, this.scalePercent);
+
+        HudEdge hoveredEdge = this.dragging ? null : findHudEdgeAt(mouseX, mouseY);
+        if (hoveredEdge != null) {
+            drawHudEdge(graphics, hoveredEdge, WHITE.getRGB());
+        }
+
+        // the anchored edges are highlighted
+        drawHudEdge(graphics, this.placement.anchoredLeft() ? HudEdge.LEFT : HudEdge.RIGHT, YELLOW.getRGB());
+        drawHudEdge(graphics, this.placement.anchoredTop() ? HudEdge.TOP : HudEdge.BOTTOM, YELLOW.getRGB());
+
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
     }
 
@@ -102,7 +122,17 @@ public class HudPositionScreen extends Screen {
             return true;
         }
 
-        if (event.button() != MOUSE_BUTTON_LEFT || this.hudBounds == null || !this.hudBounds.containsPoint((int) event.x(), (int) event.y())) {
+        if (event.button() != MOUSE_BUTTON_LEFT || this.hudBounds == null) {
+            return false;
+        }
+
+        HudEdge clickedEdge = findHudEdgeAt(event.x(), event.y());
+        if (clickedEdge != null) {
+            anchorHudEdge(clickedEdge);
+            return true;
+        }
+
+        if (!this.hudBounds.containsPoint((int) event.x(), (int) event.y())) {
             return false;
         }
 
@@ -118,8 +148,12 @@ public class HudPositionScreen extends Screen {
             return super.mouseDragged(event, dragX, dragY);
         }
 
-        this.positionX = toRelativeHudCoordinate(event.x() - this.grabOffsetX, this.width - this.hudBounds.width());
-        this.positionY = toRelativeHudCoordinate(event.y() - this.grabOffsetY, this.height - this.hudBounds.height());
+        int freeWidth = this.width - this.hudBounds.width();
+        int freeHeight = this.height - this.hudBounds.height();
+        int left = clamp((int) round(event.x() - this.grabOffsetX), min(0, freeWidth), max(0, freeWidth));
+        int top = clamp((int) round(event.y() - this.grabOffsetY), min(0, freeHeight), max(0, freeHeight));
+        ScreenRectangle draggedBounds = new ScreenRectangle(left, top, this.hudBounds.width(), this.hudBounds.height());
+        this.placement = ofHudBoundsOnScreen(draggedBounds, this.width, this.height, this.placement.anchoredLeft(), this.placement.anchoredTop());
         return true;
     }
 
@@ -135,16 +169,70 @@ public class HudPositionScreen extends Screen {
     }
 
     private void confirmPosition() {
-        configuration.setHudPositionX(this.positionX);
-        configuration.setHudPositionY(this.positionY);
+        configuration.setHudPositionX(this.placement.positionX());
+        configuration.setHudPositionY(this.placement.positionY());
+        configuration.setHudAnchoredLeft(this.placement.anchoredLeft());
+        configuration.setHudAnchoredTop(this.placement.anchoredTop());
         configuration.setHudScalePercent(this.scalePercent);
         configuration.saveToFile();
         onClose();
     }
 
     private void resetPosition() {
-        this.positionX = null;
-        this.positionY = null;
+        this.placement = DEFAULT_HUD_PLACEMENT;
+    }
+
+    private @Nullable HudEdge findHudEdgeAt(double x, double y) {
+        ScreenRectangle bounds = this.hudBounds;
+        boolean nearHud = x >= bounds.left() - EDGE_CLICK_TOLERANCE && x <= bounds.right() + EDGE_CLICK_TOLERANCE
+                && y >= bounds.top() - EDGE_CLICK_TOLERANCE && y <= bounds.bottom() + EDGE_CLICK_TOLERANCE;
+        if (!nearHud) {
+            return null;
+        }
+
+        // near a corner two edges are in reach, the closer one wins
+        return stream(HudEdge.values())
+                .filter(edge -> getDistanceToHudEdge(edge, x, y) <= EDGE_CLICK_TOLERANCE)
+                .min(comparingDouble(edge -> getDistanceToHudEdge(edge, x, y)))
+                .orElse(null);
+    }
+
+    private double getDistanceToHudEdge(@NonNull HudEdge edge, double x, double y) {
+        return switch (edge) {
+            case LEFT -> abs(x - this.hudBounds.left());
+            case RIGHT -> abs(x - this.hudBounds.right());
+            case TOP -> abs(y - this.hudBounds.top());
+            case BOTTOM -> abs(y - this.hudBounds.bottom());
+        };
+    }
+
+    private void anchorHudEdge(@NonNull HudEdge edge) {
+        boolean anchoredLeft = switch (edge) {
+            case LEFT -> true;
+            case RIGHT -> false;
+            case TOP, BOTTOM -> this.placement.anchoredLeft();
+        };
+        boolean anchoredTop = switch (edge) {
+            case TOP -> true;
+            case BOTTOM -> false;
+            case LEFT, RIGHT -> this.placement.anchoredTop();
+        };
+
+        this.placement = ofHudBoundsOnScreen(this.hudBounds, this.width, this.height, anchoredLeft, anchoredTop);
+    }
+
+    private void drawHudEdge(@NonNull GuiGraphicsExtractor graphics, @NonNull HudEdge edge, int color) {
+        int left = this.hudBounds.left();
+        int right = this.hudBounds.right();
+        int top = this.hudBounds.top();
+        int bottom = this.hudBounds.bottom();
+
+        switch (edge) {
+            case LEFT -> graphics.fill(left, top, left + 1, bottom, color);
+            case RIGHT -> graphics.fill(right - 1, top, right, bottom, color);
+            case TOP -> graphics.fill(left, top, right, top + 1, color);
+            case BOTTOM -> graphics.fill(left, bottom - 1, right, bottom, color);
+        }
     }
 
     private @NonNull AbstractSliderButton createScaleSlider(int width) {
@@ -168,7 +256,10 @@ public class HudPositionScreen extends Screen {
         };
     }
 
-    private double toRelativeHudCoordinate(double coordinate, int freeSpace) {
-        return freeSpace <= 0 ? 0.0 : clamp(coordinate / freeSpace, 0.0, 1.0);
+    private enum HudEdge {
+        LEFT,
+        RIGHT,
+        TOP,
+        BOTTOM
     }
 }

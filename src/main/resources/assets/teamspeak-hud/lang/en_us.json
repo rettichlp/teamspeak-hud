@@ -10,6 +10,7 @@
   "tsh.command.move.failed_reason": "Failed to move %s to TeamSpeak channel %s: %s",
   "tsh.more_messages": "+%s more",
   "tsh.hud_position.title": "Drag the HUD to move it",
+  "tsh.hud_position.edge_hint": "Click edges to set the two limits the HUD never grows beyond",
   "tsh.hud_position.confirm": "Confirm",
   "tsh.hud_position.default": "Default position",
   "tsh.hud_position.preview_channel": "Example channel",

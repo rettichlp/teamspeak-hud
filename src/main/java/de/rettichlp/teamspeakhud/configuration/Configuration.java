@@ -69,14 +69,26 @@ public class Configuration {
     private boolean hideMembersWithDisabledInputDevice = false;
 
     /**
-     * Horizontal screen position of the HUD.
+     * Horizontal screen position of the anchored left or right edge of the HUD, relative to the screen width.
      */
     private Double hudPositionX;
 
     /**
-     * Vertical screen position of the HUD.
+     * Vertical screen position of the anchored top or bottom edge of the HUD, relative to the screen height.
      */
     private Double hudPositionY;
+
+    /**
+     * Indicates whether the HUD is anchored to the left edge of the screen. When false, the HUD is anchored relative to the right
+     * edge.
+     */
+    private boolean hudAnchoredLeft;
+
+    /**
+     * Indicates whether the HUD is anchored to the top edge of the screen. When false, the HUD is anchored relative to the bottom
+     * edge.
+     */
+    private boolean hudAnchoredTop;
 
     /**
      * Scaling factor for the HUD, expressed as a percentage. A value of 100 represents the default HUD size.

@@ -14,7 +14,6 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
 import org.joml.Matrix3x2fStack;
 import org.jspecify.annotations.NonNull;
-import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 import java.util.Map;
@@ -78,17 +77,18 @@ public class TSHud implements HudElement {
             return;
         }
 
-        extractHud(graphics, channel, configuration.getHudPositionX(), configuration.getHudPositionY(), configuration.getHudScalePercent());
+        HudPlacement placement = new HudPlacement(configuration.getHudPositionX(), configuration.getHudPositionY(),
+                configuration.isHudAnchoredLeft(), configuration.isHudAnchoredTop());
+        extractHud(graphics, channel, placement, configuration.getHudScalePercent());
     }
 
     /**
-     * Draws the HUD for the given channel and returns the area it covers. The position is relative to the free space on the screen,
-     * from {@code 0} (left or top edge) to {@code 1} (right or bottom edge). {@code null} stands for the default position.
+     * Draws the HUD for the given channel and returns the area it covers. Members who would make it leave the screen are only counted
+     * in the "+N more" row.
      */
     public @NonNull ScreenRectangle extractHud(@NonNull GuiGraphicsExtractor graphics,
                                                @NonNull Channel channel,
-                                               @Nullable Double positionX,
-                                               @Nullable Double positionY,
+                                               @NonNull HudPlacement placement,
                                                int scalePercent) {
         List<Client> allTeamSpeakUsers = channel.getClientList();
 
@@ -109,6 +109,17 @@ public class TSHud implements HudElement {
                 .limit(showInactiveMembers ? maxDisplayed : MAX_VALUE)
                 .toList();
 
+        float scale = clamp(scalePercent, MIN_HUD_SCALE_PERCENT, MAX_HUD_SCALE_PERCENT) / 100.0F;
+
+        int availableHeight = (int) (placement.calculateAvailableHudHeight(graphics.guiHeight()) / scale);
+        int fittingRows = (availableHeight - PADDING * 2) / ROW_HEIGHT - 1; // without the channel name
+        int requiredRows = selectedClients.size() + (allTeamSpeakUsers.size() > selectedClients.size() ? 1 : 0);
+        if (requiredRows > fittingRows) {
+            selectedClients = selectedClients.stream()
+                    .limit(max(0, fittingRows - 1)) // one of the fitting rows is needed for "+N more"
+                    .toList();
+        }
+
         // keep the channel's order instead of listing the members who just joined or left first
         List<Client> visibleClients = allTeamSpeakUsers.stream()
                 .filter(selectedClients::contains)
@@ -126,13 +137,11 @@ public class TSHud implements HudElement {
         int width = getWidth(font, channel, visibleClients, moreText);
         int height = PADDING * 2 + ROW_HEIGHT * (rowCount + 1);
 
-        float scale = clamp(scalePercent, MIN_HUD_SCALE_PERCENT, MAX_HUD_SCALE_PERCENT) / 100.0F;
         int scaledWidth = round(width * scale);
         int scaledHeight = round(height * scale);
 
-        int x = positionX == null ? graphics.guiWidth() - 2 - scaledWidth : toAbsoluteHudCoordinate(positionX, graphics.guiWidth() - scaledWidth);
-        // 12 = chat input height
-        int y = positionY == null ? graphics.guiHeight() - 12 - PADDING - scaledHeight : toAbsoluteHudCoordinate(positionY, graphics.guiHeight() - scaledHeight);
+        int x = placement.calculateHudLeft(graphics.guiWidth(), scaledWidth);
+        int y = placement.calculateHudTop(graphics.guiHeight(), scaledHeight);
 
         // everything below is drawn relative to the top left corner of the HUD in its normal size
         Matrix3x2fStack pose = graphics.pose();
@@ -177,10 +186,6 @@ public class TSHud implements HudElement {
         pose.popMatrix();
 
         return new ScreenRectangle(x, y, scaledWidth, scaledHeight);
-    }
-
-    private int toAbsoluteHudCoordinate(double position, int freeSpace) {
-        return (int) round(clamp(position, 0.0, 1.0) * max(0, freeSpace));
     }
 
     private int getWidth(@NonNull Font font, @NonNull Channel channel, @NonNull Iterable<Client> clients, String moreText) {
