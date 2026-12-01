@@ -68,6 +68,21 @@ public class Configuration {
      */
     private boolean hideMembersWithDisabledInputDevice = false;
 
+    /**
+     * Horizontal screen position of the HUD.
+     */
+    private Double hudPositionX;
+
+    /**
+     * Vertical screen position of the HUD.
+     */
+    private Double hudPositionY;
+
+    /**
+     * Scaling factor for the HUD, expressed as a percentage. A value of 100 represents the default HUD size.
+     */
+    private int hudScalePercent = 100;
+
     public Configuration loadFromFile() {
         File file = CONFIG_PATH.toFile();
 
