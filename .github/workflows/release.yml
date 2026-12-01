@@ -32,6 +32,7 @@ jobs:
       env:
         VERSION: ${{ inputs.version }}
         MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+        DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
       run: |
         if ! grep -q '[^[:space:]]' "changelogs/$VERSION.md"; then
           echo "::error::The changelog changelogs/$VERSION.md is missing or empty"
@@ -40,6 +41,11 @@ jobs:
 
         if [ -z "$MODRINTH_TOKEN" ]; then
           echo "::error::The secret MODRINTH_TOKEN is not set"
+          exit 1
+        fi
+
+        if [ -z "$DISCORD_WEBHOOK_URL" ]; then
+          echo "::error::The secret DISCORD_WEBHOOK_URL is not set"
           exit 1
         fi
 
@@ -79,3 +85,20 @@ jobs:
         MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
         VERSION: ${{ inputs.version }}
       run: ./gradlew publishMods -Pmod_version="$VERSION" --full-stacktrace
+
+    - name: Announce on Discord
+      env:
+        DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        VERSION: ${{ inputs.version }}
+      run: |
+        jq -n \
+            --arg version "$VERSION" \
+            --rawfile changelog "changelogs/$VERSION.md" \
+            '{
+              content: "# <@&1577418350571552932> [Release \($version)](<https://modrinth.com/mod/teamspeak-hud/changelog>)",
+              embeds: [{description: ($changelog | gsub("\r"; "") | sub("\\s+$"; ""))}]
+            }' \
+          | curl --fail-with-body --silent --show-error \
+              --header "Content-Type: application/json" \
+              --data-binary @- \
+              "$DISCORD_WEBHOOK_URL"

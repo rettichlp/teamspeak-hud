@@ -1,6 +1,7 @@
 package de.rettichlp.teamspeakhud.gui;
 
 import de.rettichlp.teamspeakhud.teamspeak.TeamSpeakClient;
+import de.rettichlp.teamspeakhud.teamspeak.model.Channel;
 import de.rettichlp.teamspeakhud.teamspeak.model.Client;
 import lombok.RequiredArgsConstructor;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
@@ -8,8 +9,10 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
+import org.joml.Matrix3x2fStack;
 import org.jspecify.annotations.NonNull;
 
 import java.util.List;
@@ -36,7 +39,9 @@ import static de.rettichlp.teamspeakhud.gui.Icon.PLAYER_ON;
 import static java.awt.Color.GRAY;
 import static java.awt.Color.WHITE;
 import static java.lang.Long.MAX_VALUE;
+import static java.lang.Math.clamp;
 import static java.lang.Math.max;
+import static java.lang.Math.round;
 import static java.util.stream.Collectors.partitioningBy;
 import static java.util.stream.Stream.concat;
 import static net.minecraft.ChatFormatting.ITALIC;
@@ -49,6 +54,9 @@ import static net.minecraft.util.ARGB.black;
 @RequiredArgsConstructor
 public class TSHud implements HudElement {
 
+    public static final int MIN_HUD_SCALE_PERCENT = 50;
+    public static final int MAX_HUD_SCALE_PERCENT = 200;
+
     private static final int PADDING = 4;
     private static final int GAP = 2;
     private static final int ROW_HEIGHT = 9 + 2 * GAP;
@@ -59,14 +67,30 @@ public class TSHud implements HudElement {
 
     @Override
     public void extractRenderState(@NonNull GuiGraphicsExtractor graphics, @NonNull DeltaTracker deltaTracker) {
-        if (!configuration.isEnabled() || !this.client.isConnected()) {
+        boolean positioningHud = Minecraft.getInstance().gui.screen() instanceof HudPositionScreen;
+        if (positioningHud || !configuration.isEnabled() || !this.client.isConnected()) {
             return;
         }
 
-        List<Client> allTeamSpeakUsers = this.client.getChannel().getClientList();
-        if (allTeamSpeakUsers.isEmpty()) {
+        Channel channel = this.client.getChannel();
+        if (channel.getClientList().isEmpty()) {
             return;
         }
+
+        HudPlacement placement = new HudPlacement(configuration.getHudPositionX(), configuration.getHudPositionY(),
+                configuration.isHudAnchoredLeft(), configuration.isHudAnchoredTop());
+        extractHud(graphics, channel, placement, configuration.getHudScalePercent());
+    }
+
+    /**
+     * Draws the HUD for the given channel and returns the area it covers. Members who would make it leave the screen are only counted
+     * in the "+N more" row.
+     */
+    public @NonNull ScreenRectangle extractHud(@NonNull GuiGraphicsExtractor graphics,
+                                               @NonNull Channel channel,
+                                               @NonNull HudPlacement placement,
+                                               int scalePercent) {
+        List<Client> allTeamSpeakUsers = channel.getClientList();
 
         // cap how many rows are drawn
         int maxDisplayed = max(0, configuration.getMaxDisplayedMembers());
@@ -85,6 +109,17 @@ public class TSHud implements HudElement {
                 .limit(showInactiveMembers ? maxDisplayed : MAX_VALUE)
                 .toList();
 
+        float scale = clamp(scalePercent, MIN_HUD_SCALE_PERCENT, MAX_HUD_SCALE_PERCENT) / 100.0F;
+
+        int availableHeight = (int) (placement.calculateAvailableHudHeight(graphics.guiHeight()) / scale);
+        int fittingRows = (availableHeight - PADDING * 2) / ROW_HEIGHT - 1; // without the channel name
+        int requiredRows = selectedClients.size() + (allTeamSpeakUsers.size() > selectedClients.size() ? 1 : 0);
+        if (requiredRows > fittingRows) {
+            selectedClients = selectedClients.stream()
+                    .limit(max(0, fittingRows - 1)) // one of the fitting rows is needed for "+N more"
+                    .toList();
+        }
+
         // keep the channel's order instead of listing the members who just joined or left first
         List<Client> visibleClients = allTeamSpeakUsers.stream()
                 .filter(selectedClients::contains)
@@ -99,20 +134,29 @@ public class TSHud implements HudElement {
         Font font = minecraft.font;
 
         int rowCount = visibleClients.size() + (moreText != null ? 1 : 0);
-        int width = getWidth(font, visibleClients, moreText);
+        int width = getWidth(font, channel, visibleClients, moreText);
         int height = PADDING * 2 + ROW_HEIGHT * (rowCount + 1);
 
-        int x = graphics.guiWidth() - 2 - width;
-        int y = graphics.guiHeight() - 12 - PADDING - height; // 12 = chat input height
+        int scaledWidth = round(width * scale);
+        int scaledHeight = round(height * scale);
 
-        int rowX = x + PADDING;
-        int rowY = y + PADDING;
+        int x = placement.calculateHudLeft(graphics.guiWidth(), scaledWidth);
+        int y = placement.calculateHudTop(graphics.guiHeight(), scaledHeight);
+
+        // everything below is drawn relative to the top left corner of the HUD in its normal size
+        Matrix3x2fStack pose = graphics.pose();
+        pose.pushMatrix();
+        pose.translate(x, y);
+        pose.scale(scale, scale);
+
+        int rowX = PADDING;
+        int rowY = PADDING;
 
         int backgroundColor = black(minecraft.options.textBackgroundOpacity().get().floatValue());
-        graphics.fill(x, y, x + width, y + height, backgroundColor);
+        graphics.fill(0, 0, width, height, backgroundColor);
 
-        getChannelIcon().draw(graphics, rowX, rowY + ROW_HEIGHT / 2 - ICON_SIZE / 2, ICON_SIZE);
-        graphics.text(font, getChannelName(), rowX + ICON_SIZE + GAP, rowY + ROW_HEIGHT / 2 - font.lineHeight / 2, GRAY.brighter().getRGB());
+        getChannelIcon(channel).draw(graphics, rowX, rowY + ROW_HEIGHT / 2 - ICON_SIZE / 2, ICON_SIZE);
+        graphics.text(font, getChannelName(channel), rowX + ICON_SIZE + GAP, rowY + ROW_HEIGHT / 2 - font.lineHeight / 2, GRAY.brighter().getRGB());
 
         for (Client client : visibleClients) {
             rowY += ROW_HEIGHT;
@@ -138,10 +182,14 @@ public class TSHud implements HudElement {
             rowY += ROW_HEIGHT;
             graphics.text(font, moreText, rowX, rowY + ROW_HEIGHT / 2 - font.lineHeight / 2, GRAY.brighter().getRGB());
         }
+
+        pose.popMatrix();
+
+        return new ScreenRectangle(x, y, scaledWidth, scaledHeight);
     }
 
-    private int getWidth(@NonNull Font font, @NonNull Iterable<Client> clients, String moreText) {
-        int contentWidth = ICON_SIZE + GAP + font.width(getChannelName());
+    private int getWidth(@NonNull Font font, @NonNull Channel channel, @NonNull Iterable<Client> clients, String moreText) {
+        int contentWidth = ICON_SIZE + GAP + font.width(getChannelName(channel));
         for (Client client : clients) {
             int rowWidth = ICON_SIZE + GAP + font.width(client.getNickname());
             if (client.hasJoinHighlight()) {
@@ -157,22 +205,22 @@ public class TSHud implements HudElement {
         return contentWidth + PADDING * 2;
     }
 
-    private Icon getChannelIcon() {
-        boolean subscribed = this.client.getChannel().isSubscribed();
+    private Icon getChannelIcon(@NonNull Channel channel) {
+        boolean subscribed = channel.isSubscribed();
 
-        if (this.client.getChannel().isFull()) {
+        if (channel.isFull()) {
             return subscribed ? CHANNEL_RED_SUBSCRIBED : CHANNEL_RED;
         }
 
-        if (this.client.getChannel().isPasswordProtected()) {
+        if (channel.isPasswordProtected()) {
             return subscribed ? CHANNEL_YELLOW_SUBSCRIBED : CHANNEL_YELLOW;
         }
 
         return subscribed ? CHANNEL_GREEN_SUBSCRIBED : CHANNEL_GREEN;
     }
 
-    private String getChannelName() {
-        String channelName = this.client.getChannel().getName();
+    private String getChannelName(@NonNull Channel channel) {
+        String channelName = channel.getName();
         return channelName.isEmpty() ? "TeamSpeak" : channelName;
     }
 
