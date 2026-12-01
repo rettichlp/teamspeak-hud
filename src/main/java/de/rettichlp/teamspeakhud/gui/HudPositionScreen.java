@@ -1,6 +1,5 @@
 package de.rettichlp.teamspeakhud.gui;
 
-import de.rettichlp.teamspeakhud.gui.TSHud.HudBounds;
 import de.rettichlp.teamspeakhud.teamspeak.model.Channel;
 import de.rettichlp.teamspeakhud.teamspeak.model.Client;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -8,6 +7,7 @@ import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.layouts.LinearLayout;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import org.jspecify.annotations.NonNull;
@@ -41,7 +41,7 @@ public class HudPositionScreen extends Screen {
     private @Nullable Double positionY = configuration.getHudPositionY();
     private int scalePercent = clamp(configuration.getHudScalePercent(), MIN_HUD_SCALE_PERCENT, MAX_HUD_SCALE_PERCENT);
 
-    private HudBounds hudBounds;
+    private ScreenRectangle hudBounds;
     private boolean dragging;
     private double grabOffsetX;
     private double grabOffsetY;
@@ -102,13 +102,13 @@ public class HudPositionScreen extends Screen {
             return true;
         }
 
-        if (event.button() != MOUSE_BUTTON_LEFT || this.hudBounds == null || !this.hudBounds.containsPoint(event.x(), event.y())) {
+        if (event.button() != MOUSE_BUTTON_LEFT || this.hudBounds == null || !this.hudBounds.containsPoint((int) event.x(), (int) event.y())) {
             return false;
         }
 
         this.dragging = true;
-        this.grabOffsetX = event.x() - this.hudBounds.x();
-        this.grabOffsetY = event.y() - this.hudBounds.y();
+        this.grabOffsetX = event.x() - this.hudBounds.left();
+        this.grabOffsetY = event.y() - this.hudBounds.top();
         return true;
     }
 
