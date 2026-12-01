@@ -9,10 +9,9 @@ By participating in this project you agree to abide by the [Code of Conduct](.gi
 
 ## Getting set up
 
-- JDK 25 (Temurin recommended). Gradle's toolchain resolver picks the right JDK per Minecraft version automatically (Java 17/21/25
-  depending on the version), so having 25 JDK available covers all of them.
+- JDK 25 (Temurin recommended). All supported Minecraft versions are built with it.
 - Build every supported Minecraft version: `./gradlew build`
-- Build/run just one version, e.g. `./gradlew :26.2:build` or `./gradlew :26.2:runClient`
+- Build/run just one version, e.g. `./gradlew :26.3:build` or `./gradlew :26.3:runClient`
 
 This project targets multiple Minecraft versions at once via [Stonecutter](https://stonecutter.kikugie.dev/). See 
 [Multi-version support](#multi-version-support) below before editing anything.
@@ -36,18 +35,19 @@ Package root: `de.rettichlp.teamspeakhud`
 This project has no mixins — HUD rendering and command registration hook in via Fabric API callbacks, not ASM injection.
 
 Translation strings live in `src/main/resources/assets/teamspeak-hud/lang/en_us.json`.
-Minecraft/Loader/Fabric API/dependency versions live in `stonecutter.properties.toml` — don't hardcode them elsewhere.
+Loader, Loom and mod versions live in `gradle.properties`, Minecraft-version-specific dependency versions in
+`versions/<version>/gradle.properties`.
 
 ## Multi-version support
 
 `src/main/java`/`src/main/resources` hold a single source of truth, written against the *active* version declared in
-`stonecutter.gradle.kts` (currently `26.2`). Stonecutter generates the per-version copies under
+`stonecutter.gradle.kts`. Stonecutter generates the per-version copies under
 `versions/<version>/build/generated/stonecutter/` for every version listed in `settings.gradle.kts` — **never edit those generated
 copies**, edit the root sources instead.
 
 If a change needs to differ between Minecraft versions (a renamed class, a moved method, ...), don't duplicate files — add a
-`replacements` rule in `stonecutter.gradle.kts` instead, following the existing examples there (e.g. the `ResourceLocation` →
-`Identifier` rename for 1.21.11+).
+`replacements` rule in `stonecutter.gradle.kts` instead, following the existing example there (the toast manager access, which
+differs before 26.2).
 
 To develop against a different Minecraft version, change the `stonecutter active "..."` line in `stonecutter.gradle.kts` (or use the
 Stonecutter IntelliJ plugin's version switcher) and re-sync Gradle.
@@ -70,7 +70,22 @@ Your pull request title must match the name of the branch you're merging, except
 title must be `Release x.y.z`.
 
 Every push/PR against `develop` or `hotfix/**` runs the Build workflow (compiles and packages every Minecraft version). Releases are
-cut from `main` via the manually triggered Release workflow — you don't need to do anything for that as a contributor.
+cut from `main` via the manually triggered Release workflow, see [Releasing](#releasing).
+
+## Releasing
+
+1. Write the changelog to `changelogs/x.y.z.md` and make sure it is on `main` with the release, e.g. as part of the
+   release pull request. It is used as is for the GitHub release and on Modrinth.
+2. Run the Release workflow on `main` with the version `x.y.z`. It creates the GitHub release and publishes one Modrinth
+   version per supported Minecraft version (`x.y.z+<Minecraft version>`). Which Minecraft versions a jar is listed for on
+   Modrinth is set by `minecraft_releases` in `versions/<version>/gradle.properties`.
+
+The workflow needs the repository secret `MODRINTH_TOKEN`, a Modrinth personal access token that is allowed to create
+versions. `./gradlew publishMods -PpublishDryRun -Pmod_version=x.y.z` runs the publication without uploading anything.
+
+If publishing to Modrinth fails, the GitHub release already exists, so running the whole workflow again fails. Check
+which versions are already on Modrinth and only publish the missing ones locally with
+`./gradlew :<Minecraft version>:publishModrinth -Pmod_version=x.y.z` and `MODRINTH_TOKEN` set.
 
 ## Code style
 

@@ -5,29 +5,28 @@ pluginManagement {
             url = uri("https://maven.fabricmc.net/")
         }
         maven {
-            name = "KikuGie Releases"
+            name = "KikuGie"
             url = uri("https://maven.kikugie.dev/releases")
-        }
-        maven {
-            name = "KikuGie Snapshots"
-            url = uri("https://maven.kikugie.dev/snapshots")
         }
         mavenCentral()
         gradlePluginPortal()
     }
+
+    plugins {
+        id("net.fabricmc.fabric-loom") version providers.gradleProperty("loom_version")
+    }
 }
 
 plugins {
-    id("dev.kikugie.stonecutter") version "0.9.8"
-    id("dev.kikugie.loom-back-compat") version "0.4.2"
-    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
+    id("dev.kikugie.stonecutter") version "0.10"
 }
 
 stonecutter {
     create(rootProject) {
-        versions("1.21.11", "26.1", "26.1.1", "26.1.2", "26.2")
-        vcsVersion = "26.2"
+        versions("26.1", "26.2", "26.3")
+        vcsVersion = "26.3"
     }
 }
 
+// Should match your modid
 rootProject.name = "teamspeak-hud"

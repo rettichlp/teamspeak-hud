@@ -3,6 +3,8 @@ package de.rettichlp.teamspeakhud.teamspeak.model;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 
+import static java.lang.System.currentTimeMillis;
+
 @Data
 @AllArgsConstructor
 public class Client {
@@ -77,7 +79,7 @@ public class Client {
      * Whether this member joined recently enough to still be highlighted in the HUD.
      */
     public boolean hasJoinHighlight() {
-        return this.joinedAt != 0 && System.currentTimeMillis() - this.joinedAt < TRANSITION_HIGHLIGHT_DURATION_MILLIS;
+        return this.joinedAt != 0 && currentTimeMillis() - this.joinedAt < TRANSITION_HIGHLIGHT_DURATION_MILLIS;
     }
 
     /**
@@ -85,5 +87,34 @@ public class Client {
      */
     public boolean hasLeavingHighlight() {
         return this.leftAt != 0;
+    }
+
+    /**
+     * Whether this member has joined or left the channel recently enough to still be highlighted in the HUD.
+     */
+    public boolean hasTransitionHighlight() {
+        return hasJoinHighlight() || hasLeavingHighlight();
+    }
+
+    /**
+     * Whether this member is currently doing something worth showing in the HUD, i.e. is talking or has recently joined or left the
+     * channel.
+     */
+    public boolean hasActiveAction() {
+        return this.talking || hasTransitionHighlight();
+    }
+
+    /**
+     * Whether this member has an enabled output device.
+     */
+    public boolean hasEnabledOutputDevice() {
+        return !this.outputMuted && !this.outputHardwareDisabled;
+    }
+
+    /**
+     * Whether this member has an enabled input device.
+     */
+    public boolean hasEnabledInputDevice() {
+        return !this.inputMuted && !this.inputHardwareDisabled;
     }
 }

@@ -13,8 +13,8 @@ import static java.util.Locale.ROOT;
 public abstract class AbstractTeamSpeakArgument {
 
     protected static <T> @NonNull Optional<T> findBestMatch(@NonNull Collection<T> items,
-                                                          @NonNull String name,
-                                                          @NonNull Function<T, String> nameExtractor) {
+                                                            @NonNull String name,
+                                                            @NonNull Function<T, String> nameExtractor) {
         Optional<T> exact = items.stream().filter(item -> nameExtractor.apply(item).equalsIgnoreCase(name)).findFirst();
         if (exact.isPresent()) {
             return exact;
@@ -25,8 +25,8 @@ public abstract class AbstractTeamSpeakArgument {
     }
 
     protected static <T> @NonNull Suggestions buildSuggestions(@NonNull SuggestionsBuilder builder,
-                                                             @NonNull Iterable<T> items,
-                                                             @NonNull Function<T, String> nameExtractor) {
+                                                               @NonNull Iterable<T> items,
+                                                               @NonNull Function<T, String> nameExtractor) {
         String remaining = builder.getRemainingLowerCase();
 
         // starting with input

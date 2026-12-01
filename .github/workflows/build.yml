@@ -34,7 +34,7 @@ jobs:
       run: chmod +x ./gradlew
 
     - name: Build with Gradle
-      run: ./gradlew buildAndCollect --full-stacktrace
+      run: ./gradlew build --full-stacktrace
 
     - name: Upload artifacts
       uses: actions/upload-artifact@v7

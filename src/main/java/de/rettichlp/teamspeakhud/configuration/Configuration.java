@@ -50,9 +50,50 @@ public class Configuration {
 
     /**
      * Caps how many channel members the HUD list shows at once, so a busy channel doesn't cover half the screen. Any members beyond
-     * this are collapsed into a single "+N more" row instead of being drawn individually.
+     * this are collapsed into a single "+N more" row instead of being drawn individually. {@code 0} means only members who are talking
+     * are shown, without any cap, in addition to those who have recently joined or left. Above {@code 0}, recently joined or left
+     * members take precedence over others, but never exceed the cap.
      */
     private int maxDisplayedMembers = 15;
+
+    /**
+     * Whether members with a disabled output device are left out of the HUD list and only counted in the "+N more" row, unless they
+     * have recently joined or left.
+     */
+    private boolean hideMembersWithDisabledOutputDevice = true;
+
+    /**
+     * Whether members with a disabled input device are left out of the HUD list and only counted in the "+N more" row, unless they
+     * have recently joined or left.
+     */
+    private boolean hideMembersWithDisabledInputDevice = false;
+
+    /**
+     * Horizontal screen position of the anchored left or right edge of the HUD, relative to the screen width.
+     */
+    private Double hudPositionX;
+
+    /**
+     * Vertical screen position of the anchored top or bottom edge of the HUD, relative to the screen height.
+     */
+    private Double hudPositionY;
+
+    /**
+     * Indicates whether the HUD is anchored to the left edge of the screen. When false, the HUD is anchored relative to the right
+     * edge.
+     */
+    private boolean hudAnchoredLeft;
+
+    /**
+     * Indicates whether the HUD is anchored to the top edge of the screen. When false, the HUD is anchored relative to the bottom
+     * edge.
+     */
+    private boolean hudAnchoredTop;
+
+    /**
+     * Scaling factor for the HUD, expressed as a percentage. A value of 100 represents the default HUD size.
+     */
+    private int hudScalePercent = 100;
 
     public Configuration loadFromFile() {
         File file = CONFIG_PATH.toFile();

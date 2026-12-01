@@ -12,7 +12,7 @@ run-name: Build+${{ github.run_number }} release/${{ inputs.version }}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -28,6 +28,27 @@ jobs:
       with:
         fetch-depth: 0
 
+    - name: Check release prerequisites
+      env:
+        VERSION: ${{ inputs.version }}
+        MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+        DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+      run: |
+        if ! grep -q '[^[:space:]]' "changelogs/$VERSION.md"; then
+          echo "::error::The changelog changelogs/$VERSION.md is missing or empty"
+          exit 1
+        fi
+
+        if [ -z "$MODRINTH_TOKEN" ]; then
+          echo "::error::The secret MODRINTH_TOKEN is not set"
+          exit 1
+        fi
+
+        if [ -z "$DISCORD_WEBHOOK_URL" ]; then
+          echo "::error::The secret DISCORD_WEBHOOK_URL is not set"
+          exit 1
+        fi
+
     - name: Set up JDK
       uses: actions/setup-java@v6
       with:
@@ -39,7 +60,7 @@ jobs:
       run: chmod +x ./gradlew
 
     - name: Build with Gradle
-      run: ./gradlew buildAndCollect --full-stacktrace -Pmod_version=${{ inputs.version }}
+      run: ./gradlew build --full-stacktrace -Pmod_version=${{ inputs.version }}
 
     - name: Upload artifacts
       uses: actions/upload-artifact@v7
@@ -52,10 +73,32 @@ jobs:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         tag: ${{ inputs.version }}
       run: |
-        shopt -s globstar
         gh release create "$tag" \
             --target main \
             --repo="$GITHUB_REPOSITORY" \
             --title="$tag" \
-            --generate-notes \
-            build/libs/**/*.jar
+            --notes-file="changelogs/$tag.md" \
+            build/libs/*.jar
+
+    - name: Publish to Modrinth
+      env:
+        MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+        VERSION: ${{ inputs.version }}
+      run: ./gradlew publishMods -Pmod_version="$VERSION" --full-stacktrace
+
+    - name: Announce on Discord
+      env:
+        DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        VERSION: ${{ inputs.version }}
+      run: |
+        jq -n \
+            --arg version "$VERSION" \
+            --rawfile changelog "changelogs/$VERSION.md" \
+            '{
+              content: "# <@&1577418350571552932> [Release \($version)](<https://modrinth.com/mod/teamspeak-hud/changelog>)",
+              embeds: [{description: ($changelog | gsub("\r"; "") | sub("\\s+$"; ""))}]
+            }' \
+          | curl --fail-with-body --silent --show-error \
+              --header "Content-Type: application/json" \
+              --data-binary @- \
+              "$DISCORD_WEBHOOK_URL"
