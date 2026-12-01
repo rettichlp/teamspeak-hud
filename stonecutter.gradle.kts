@@ -9,5 +9,8 @@ stonecutter parameters {
         string(current.parsed < "26.2") {
             replace("Minecraft.getInstance().gui.toastManager()", "Minecraft.getInstance().getToastManager()")
         }
+        string(current.parsed < "26.2") {
+            replace("Minecraft.getInstance().gui.screen()", "Minecraft.getInstance().screen")
+        }
     }
 }

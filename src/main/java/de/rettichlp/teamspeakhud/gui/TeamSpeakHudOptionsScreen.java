@@ -65,29 +65,7 @@ public class TeamSpeakHudOptionsScreen extends Screen {
 
     @Override
     public void onClose() {
-        boolean wasEnabled = configuration.isEnabled();
-        boolean enabled = this.enabledCheckbox.selected();
-        String previousApiKey = configuration.getManualApiKey();
-        String manualApiKey = this.manualApiKeyBox.getValue().strip();
-
-        configuration.setEnabled(enabled);
-        configuration.setPokeNotificationsEnabled(this.pokeNotificationsCheckbox.selected());
-        configuration.setPrivateMessageNotificationsEnabled(this.privateMessageNotificationsCheckbox.selected());
-        configuration.setChannelMessageNotificationsEnabled(this.channelMessageNotificationsCheckbox.selected());
-        configuration.setMaxDisplayedMembers(this.maxDisplayedMembers);
-        configuration.setHideMembersWithDisabledOutputDevice(this.hideMembersWithDisabledOutputDeviceCheckbox.selected());
-        configuration.setHideMembersWithDisabledInputDevice(this.hideMembersWithDisabledInputDeviceCheckbox.selected());
-        configuration.setManualApiKey(manualApiKey);
-        configuration.saveToFile();
-
-        // only touch connection if enablement changed, or a still-enabled mod got a different API key
-        if (enabled && (!wasEnabled || !manualApiKey.equals(previousApiKey))) {
-            teamSpeakClient.stop();
-            teamSpeakClient.start();
-        } else if (!enabled && wasEnabled) {
-            teamSpeakClient.stop();
-        }
-
+        saveOptions();
         this.minecraft.setScreenAndShow(this.parent);
     }
 
@@ -132,6 +110,9 @@ public class TeamSpeakHudOptionsScreen extends Screen {
         addDescription(layout, translatable("tsh.options.enabled.description"));
         addGap(layout, GAP_SECTION);
 
+        addMoveHudButton(layout);
+        addGap(layout, GAP_SECTION);
+
         this.pokeNotificationsCheckbox = addCheckbox(layout, translatable("tsh.options.notifications.poke"), configuration.isPokeNotificationsEnabled());
         addGap(layout, GAP);
         this.privateMessageNotificationsCheckbox = addCheckbox(layout, translatable("tsh.options.notifications.private_message"), configuration.isPrivateMessageNotificationsEnabled());
@@ -162,6 +143,15 @@ public class TeamSpeakHudOptionsScreen extends Screen {
         addDescription(layout, translatable("tsh.options.manual_api_key.description"));
 
         return layout;
+    }
+
+    private void addMoveHudButton(@NonNull LinearLayout layout) {
+        layout.addChild(Button.builder(translatable("tsh.options.move_hud"), _ -> {
+                    saveOptions();
+                    this.minecraft.setScreenAndShow(new HudPositionScreen(this));
+                })
+                .width(CONTENT_WIDTH)
+                .build());
     }
 
     private void addGap(@NonNull LinearLayout layout, int amount) {
@@ -199,5 +189,30 @@ public class TeamSpeakHudOptionsScreen extends Screen {
             protected void applyValue() {
             }
         });
+    }
+
+    private void saveOptions() {
+        boolean wasEnabled = configuration.isEnabled();
+        boolean enabled = this.enabledCheckbox.selected();
+        String previousApiKey = configuration.getManualApiKey();
+        String manualApiKey = this.manualApiKeyBox.getValue().strip();
+
+        configuration.setEnabled(enabled);
+        configuration.setPokeNotificationsEnabled(this.pokeNotificationsCheckbox.selected());
+        configuration.setPrivateMessageNotificationsEnabled(this.privateMessageNotificationsCheckbox.selected());
+        configuration.setChannelMessageNotificationsEnabled(this.channelMessageNotificationsCheckbox.selected());
+        configuration.setMaxDisplayedMembers(this.maxDisplayedMembers);
+        configuration.setHideMembersWithDisabledOutputDevice(this.hideMembersWithDisabledOutputDeviceCheckbox.selected());
+        configuration.setHideMembersWithDisabledInputDevice(this.hideMembersWithDisabledInputDeviceCheckbox.selected());
+        configuration.setManualApiKey(manualApiKey);
+        configuration.saveToFile();
+
+        // only touch connection if enablement changed, or a still-enabled mod got a different API key
+        if (enabled && (!wasEnabled || !manualApiKey.equals(previousApiKey))) {
+            teamSpeakClient.stop();
+            teamSpeakClient.start();
+        } else if (!enabled && wasEnabled) {
+            teamSpeakClient.stop();
+        }
     }
 }
