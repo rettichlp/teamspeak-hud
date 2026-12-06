@@ -20,7 +20,7 @@ This project targets multiple Minecraft versions at once via [Stonecutter](https
 
 Package root: `de.rettichlp.teamspeakhud`
 
-- `command/` — the `/ts` client command (join/move) built with Brigadier; argument types (channel/client name
+- `command/` — the `/ts` client command (join/move/find) built with Brigadier; argument types (channel/client name
   resolution and tab completion) live in `command/argument/`.
 - `configuration/` — persisted mod configuration.
 - `gui/` — the HUD overlay (`TSHud`) and the ModMenu options screen.

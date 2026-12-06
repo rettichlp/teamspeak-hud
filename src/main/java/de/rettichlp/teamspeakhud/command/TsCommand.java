@@ -4,7 +4,10 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.ArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
+import de.rettichlp.teamspeakhud.teamspeak.command.ChannelInfoQuery;
+import de.rettichlp.teamspeakhud.teamspeak.command.ClientChannelQuery;
 import de.rettichlp.teamspeakhud.teamspeak.command.ClientMoveQuery;
+import de.rettichlp.teamspeakhud.teamspeak.command.Response;
 import de.rettichlp.teamspeakhud.teamspeak.model.Channel;
 import de.rettichlp.teamspeakhud.teamspeak.model.Client;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
@@ -20,8 +23,10 @@ import static com.mojang.brigadier.Command.SINGLE_SUCCESS;
 import static de.rettichlp.teamspeakhud.TeamSpeakHud.teamSpeakClient;
 import static de.rettichlp.teamspeakhud.command.argument.ChannelArgument.channel;
 import static de.rettichlp.teamspeakhud.command.argument.ClientArgument.client;
+import static de.rettichlp.teamspeakhud.teamspeak.model.Channel.UNKNOWN;
 import static java.lang.String.valueOf;
 import static java.util.Arrays.copyOf;
+import static java.util.concurrent.CompletableFuture.completedFuture;
 import static net.minecraft.ChatFormatting.AQUA;
 import static net.minecraft.ChatFormatting.DARK_AQUA;
 import static net.minecraft.ChatFormatting.DARK_RED;
@@ -87,7 +92,44 @@ public class TsCommand {
                                             });
 
                                             return SINGLE_SUCCESS;
-                                        })))));
+                                        }))))
+                .then(literal("find")
+                        .then(argument("client", client())
+                                .executes(context -> {
+                                    CompletionStage<Client> futureClient = (CompletableFuture<Client>) context.getArgument("client", CompletableFuture.class);
+
+                                    FabricClientCommandSource source = context.getSource();
+
+                                    if (!teamSpeakClient.isConnected()) {
+                                        source.sendError(errorMessage("tsh.command.not_connected"));
+                                        return SINGLE_SUCCESS;
+                                    }
+
+                                    futureClient.thenAccept(client -> {
+                                        if (client == null) {
+                                            source.sendError(errorMessage("tsh.command.client_not_found"));
+                                            return;
+                                        }
+
+                                        new ClientChannelQuery(client.getClientId()).send(teamSpeakClient).thenCompose(channelIdResponse -> {
+                                            Integer channelId = channelIdResponse.data();
+                                            if (channelId == null) {
+                                                return completedFuture(null);
+                                            }
+
+                                            return new ChannelInfoQuery(channelId).send(teamSpeakClient).thenApply(Response::data);
+                                        }).thenAccept(channel -> {
+                                            if (channel == null || channel == UNKNOWN) {
+                                                source.sendError(errorMessage("tsh.command.find.channel_not_found", client.getNickname()));
+                                                return;
+                                            }
+
+                                            source.sendFeedback(feedbackMessage("tsh.command.find.success", client.getNickname(), channel.getName()));
+                                        });
+                                    });
+
+                                    return SINGLE_SUCCESS;
+                                }))));
     }
 
     // necessary for multi-version support
