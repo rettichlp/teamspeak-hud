@@ -7,8 +7,9 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
-public sealed interface TeamSpeakCommand<T> permits AuthQuery, ChannelClientListQuery, ChannelInfoQuery, ChannelListQuery,
-                                                    ClientDescriptionQuery, ClientListQuery, ClientMoveQuery, WhoAmIQuery {
+public sealed interface TeamSpeakCommand<T>
+        permits AuthQuery, ChannelClientListQuery, ChannelInfoQuery, ChannelListQuery, ClientChannelQuery, ClientDescriptionQuery,
+                ClientListQuery, ClientMoveQuery, WhoAmIQuery {
 
     char BELL = 0x0007;
 

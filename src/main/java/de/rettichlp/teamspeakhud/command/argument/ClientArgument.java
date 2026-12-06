@@ -9,8 +9,10 @@ import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import de.rettichlp.teamspeakhud.teamspeak.command.ClientDescriptionQuery;
 import de.rettichlp.teamspeakhud.teamspeak.command.ClientListQuery;
 import de.rettichlp.teamspeakhud.teamspeak.model.Client;
+import net.minecraft.commands.SharedSuggestionProvider;
 import org.jspecify.annotations.NonNull;
 
+import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
@@ -18,6 +20,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 
 import static de.rettichlp.teamspeakhud.TeamSpeakHud.teamSpeakClient;
+import static java.util.List.copyOf;
 import static java.util.Locale.ROOT;
 import static java.util.concurrent.CompletableFuture.completedFuture;
 
@@ -45,10 +48,23 @@ public class ClientArgument extends AbstractTeamSpeakArgument implements Argumen
             return builder.buildFuture();
         }
 
-        return new ClientListQuery().send(teamSpeakClient)
-                .thenApply(response -> buildSuggestions(builder, response.data() == null
-                        ? List.of()
-                        : response.data(), client -> "\"" + client.getNickname() + "\""));
+        List<String> playerNames = context.getSource() instanceof SharedSuggestionProvider provider
+                ? copyOf(provider.getOnlinePlayerNames())
+                : List.of();
+
+        return new ClientListQuery().send(teamSpeakClient).thenApply(response -> {
+            List<String> suggestions = new ArrayList<>(playerNames);
+
+            if (response.data() != null) {
+                response.data().stream()
+                        .map(Client::getNickname)
+                        .filter(nickname -> playerNames.stream().noneMatch(nickname::equalsIgnoreCase))
+                        .map(nickname -> "\"" + nickname + "\"")
+                        .forEach(suggestions::add);
+            }
+
+            return buildSuggestions(builder, suggestions, suggestion -> suggestion);
+        });
     }
 
     public static ClientArgument client() {
